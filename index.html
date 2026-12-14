@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduSheet Studio — Generator Worksheet Anak Siap Cetak & Jual</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root { --font-display: 'Fredoka', sans-serif; --font-sans: 'Plus Jakarta Sans', sans-serif; }
+    body { font-family: var(--font-sans); background: #0b1120; color: #f8fafc; }
+    .font-kids { font-family: var(--font-display); }
+
+    .a4-page {
+      width: 794px;
+      height: 1123px;
+      background: #ffffff;
+      color: #1e293b;
+      position: relative;
+      overflow: hidden;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    .trace-box {
+      font-family: var(--font-display);
+      color: transparent;
+      -webkit-text-stroke: 2px #94a3b8;
+      letter-spacing: 0.08em;
+    }
+
+    .motif-dots { background-image: radial-gradient(#cbd5e1 1.5px, transparent 1.5px); background-size: 24px 24px; }
+    .motif-grid { background-image: linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px); background-size: 28px 28px; }
+    .motif-stripes { background-image: repeating-linear-gradient(45deg, rgba(148,163,184,0.08), rgba(148,163,184,0.08) 10px, transparent 10px, transparent 20px); }
+
+    #print-mount { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 0; }
+      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      #app-shell { display: none !important; }
+      #print-mount { display: block !important; }
+      .a4-page {
+        width: 210mm !important;
+        height: 297mm !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        box-shadow: none !important;
+      }
+      .a4-page:last-child { page-break-after: auto !important; break-after: auto !important; }
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+<!-- LICENSE GATE MODAL -->
+<div id="license-gate" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/95 p-4 backdrop-blur-md">
+  <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+    <div class="mb-4 flex items-center gap-3">
+      <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-xl font-bold text-slate-950">🔑</div>
+      <div>
+        <h2 id="gate-brand" class="text-lg font-bold text-white">EduSheet Studio</h2>
+        <p class="text-xs text-slate-400">Aktivasi Lisensi Pengguna Resmi</p>
+      </div>
+    </div>
+    <p class="mb-4 text-sm text-slate-300">Masukkan kode lisensi yang Anda terima setelah pembelian untuk membuka akses penuh selamanya.</p>
+    <input id="license-input" type="text" placeholder="Contoh: EDU-XXXX-XXXX" class="mb-3 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-white uppercase focus:border-amber-400 focus:outline-none" />
+    <p id="license-error" class="mb-3 hidden text-xs text-rose-400">Kode lisensi tidak valid. Pastikan huruf besar/tanda hubung sesuai, atau hubungi admin.</p>
+    <button onclick="verifyLicense()" class="w-full rounded-xl bg-amber-400 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-300">Aktifkan Sekarang</button>
+    <div class="mt-4 text-center text-xs text-slate-500">Belum punya lisensi atau butuh bantuan? <a id="gate-wa-link" href="#" target="_blank" class="text-amber-400 underline">Hubungi Admin</a></div>
+  </div>
+</div>
+
+<!-- PROGRESS MODAL -->
+<div id="export-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+  <div class="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 text-center shadow-2xl">
+    <div class="mx-auto mb-3 h-12 w-12 animate-spin rounded-full border-4 border-slate-700 border-t-amber-400"></div>
+    <h3 id="export-title" class="text-base font-bold text-white">Menyiapkan File...</h3>
+    <p id="export-desc" class="mt-1 text-xs text-slate-400">Mohon tunggu, sedang merender halaman kualitas tinggi.</p>
+    <div class="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+      <div id="export-bar" class="h-full bg-amber-400 transition-all duration-200" style="width: 0%"></div>
+    </div>
+    <p id="export-pct" class="mt-2 text-xs font-semibold text-amber-400">0%</p>
+  </div>
+</div>
+
+<!-- MAIN APP SHELL -->
+<div id="app-shell" class="flex min-h-screen flex-col">
+  <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-xl shadow-lg shadow-amber-500/20">🧩</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="nav-brand" class="text-base font-extrabold tracking-tight text-white sm:text-lg">EduSheet Studio</h1>
+            <span class="rounded-md bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400 ring-1 ring-amber-400/30">PRO</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Generator Worksheet Anak Siap Cetak & Jual • 11 Aktivitas</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 rounded-xl bg-slate-800/80 p-1">
+        <button onclick="switchTab('studio')" id="tab-studio" class="tab-btn rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition">1. Studio Generator</button>
+        <button onclick="switchTab('seller')" id="tab-seller" class="tab-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white transition">2. Mockup & Copywriting Jualan</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- TAB 1: STUDIO GENERATOR -->
+  <main id="view-studio" class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-3 sm:p-5 lg:flex-row">
+    <aside class="w-full shrink-0 space-y-4 lg:w-[400px]">
+      <div class="rounded-2xl border border-amber-400/25 bg-gradient-to-br from-slate-900 to-slate-900/60 p-4 shadow-xl">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">⚡ Pengaturan Paket</span>
+          <span id="total-pages-badge" class="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-400">20 Halaman</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-300">Judul Paket / Cover</label>
+            <input id="cfg-title" type="text" value="Buku Aktivitas Pintar" class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold text-slate-300">Nama Toko / Merek (Watermark)</label>
+            <input id="cfg-brand" type="text" value="Toko Edukasi Ceria" class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="mb-1.5 block text-xs font-semibold text-slate-300">1. Target Usia Anak (Otomatis Atur Kesulitan)</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="setAge('3-4')" data-age="3-4" class="age-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-300 transition">3–4 Tahun<br><span class="text-[10px] font-normal text-slate-400">PAUD / TK A</span></button>
+            <button type="button" onclick="setAge('5-6')" data-age="5-6" class="age-btn rounded-xl border border-amber-400 bg-amber-400/15 py-2 text-xs font-bold text-amber-300 transition">5–6 Tahun<br><span class="text-[10px] font-normal text-amber-200/70">TK B</span></button>
+            <button type="button" onclick="setAge('7-8')" data-age="7-8" class="age-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-300 transition">7–8 Tahun<br><span class="text-[10px] font-normal text-slate-400">SD Awal</span></button>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="mb-1.5 block text-xs font-semibold text-slate-300">2. Pilih Tema Ilustrasi</label>
+          <div class="grid grid-cols-4 gap-1.5" id="theme-grid"></div>
+          <div id="custom-theme-wrap" class="mt-2 hidden">
+            <input id="cfg-custom-theme" type="text" placeholder="Ketik tema bebas (misal: Dinosaurus, Sekolah)..." class="w-full rounded-xl border border-amber-400/50 bg-slate-800 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="mb-1.5 block text-xs font-semibold text-slate-300">3. Bahasa Worksheet</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="setLang('id')" data-lang="id" class="lang-btn rounded-xl border border-amber-400 bg-amber-400/15 py-2 text-xs font-bold text-amber-300">🇮🇩 Indonesia</button>
+            <button type="button" onclick="setLang('en')" data-lang="en" class="lang-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-300">🇬🇧 Inggris</button>
+            <button type="button" onclick="setLang('bi')" data-lang="bi" class="lang-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs font-bold text-slate-300">🌐 2 Bahasa</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">4. Isi Paket (11 Aktivitas)</span>
+          <div class="flex gap-1">
+            <button onclick="presetPages(20)" class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-700">20 hlm</button>
+            <button onclick="presetPages(50)" class="rounded-lg bg-slate-800 px-2 py-1 text-[10px] font-bold text-slate-300 hover:bg-slate-700">50 hlm</button>
+            <button onclick="presetPages(100)" class="rounded-lg bg-amber-400/20 px-2 py-1 text-[10px] font-bold text-amber-300 hover:bg-amber-400/30">100 hlm</button>
+          </div>
+        </div>
+        <p class="mb-3 text-[11px] text-slate-400">Atur jumlah halaman per aktivitas (maksimal 100 halaman per paket).</p>
+        <div id="activities-list" class="space-y-2 max-h-[300px] overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-xl">
+        <span class="mb-3 block text-xs font-bold uppercase tracking-wider text-amber-400">5. Warna, Motif & Struktur</span>
+        <label class="mb-1.5 block text-xs font-semibold text-slate-300">Palet Warna (atau Mode Hemat Tinta)</label>
+        <div class="mb-3 flex flex-wrap gap-2" id="palette-list"></div>
+
+        <label class="mb-1.5 block text-xs font-semibold text-slate-300">Motif Latar Halaman</label>
+        <select id="cfg-motif" class="mb-3 w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none">
+          <option value="clean">Polos Bersih (Clean Modern)</option>
+          <option value="dots">Polkadot Halus</option>
+          <option value="grid">Grid Kotak Edukasi</option>
+          <option value="stripes">Garis Diagonal Lembut</option>
+        </select>
+
+        <div class="grid grid-cols-2 gap-2 text-xs text-slate-300">
+          <label class="flex items-center gap-2 rounded-lg bg-slate-800/60 p-2 cursor-pointer">
+            <input id="opt-cover" type="checkbox" checked class="accent-amber-400" /> Cover Buku
+          </label>
+          <label class="flex items-center gap-2 rounded-lg bg-slate-800/60 p-2 cursor-pointer">
+            <input id="opt-toc" type="checkbox" checked class="accent-amber-400" /> Daftar Isi
+          </label>
+          <label class="flex items-center gap-2 rounded-lg bg-slate-800/60 p-2 cursor-pointer">
+            <input id="opt-answers" type="checkbox" checked class="accent-amber-400" /> Kunci Jawaban
+          </label>
+          <label class="flex items-center gap-2 rounded-lg bg-slate-800/60 p-2 cursor-pointer">
+            <input id="opt-namebox" type="checkbox" checked class="accent-amber-400" /> Kolom Nama Anak
+          </label>
+        </div>
+
+        <button onclick="generateWorkbook()" class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:brightness-105 active:scale-[0.99]">
+          <span>✨ Buat Paket Worksheet Sekarang</span>
+        </button>
+      </div>
+    </aside>
+
+    <section class="flex flex-1 flex-col gap-4 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-3.5 shadow-xl">
+        <div class="flex items-center gap-2">
+          <button onclick="prevPage()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700">◀</button>
+          <span id="page-indicator" class="min-w-[115px] text-center text-xs font-bold text-slate-200">Halaman 1 / 1</span>
+          <button onclick="nextPage()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700">▶</button>
+          <button onclick="regenerateCurrentPage()" title="Acak ulang soal halaman ini saja" class="ml-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-amber-300 hover:bg-slate-700">🎲 Acak Halaman</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="printInstantPDF()" class="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400">
+            🖨️ Cetak / PDF Instan
+          </button>
+          <button onclick="exportDirectPDF()" class="flex items-center gap-1.5 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-sky-400">
+            📄 Download .PDF
+          </button>
+          <button onclick="exportImagesZip()" class="flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/10 px-3.5 py-2 text-xs font-bold text-amber-300 transition hover:bg-amber-400/20">
+            🖼️ ZIP Foto Produk
+          </button>
+        </div>
+      </div>
+
+      <div id="page-pills" class="flex gap-1.5 overflow-x-auto pb-1"></div>
+
+      <div id="preview-stage" class="relative flex flex-1 justify-center overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/80 p-3 sm:p-6">
+        <div id="scale-wrapper" style="transform-origin: top center;">
+          <div id="active-page-slot" class="shadow-2xl shadow-black/60 rounded-sm overflow-hidden"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TAB 2: MOCKUP STUDIO & COPYWRITING JUALAN -->
+  <section id="view-seller" class="mx-auto hidden w-full max-w-6xl flex-1 space-y-6 p-4 sm:p-6">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+        <div class="mb-3 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-white">📸 Generator Foto Produk (1080×1080)</h2>
+            <p class="text-xs text-slate-400">Otomatis menggabungkan Cover + 2 sampel halaman untuk foto utama Shopee / Lynk.id.</p>
+          </div>
+          <button onclick="renderMockupBanner()" class="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-bold text-amber-400 hover:bg-slate-700">🔄 Refresh</button>
+        </div>
+        <div class="mb-4 flex justify-center rounded-xl bg-slate-950 p-3">
+          <canvas id="mockup-canvas" width="1080" height="1080" class="aspect-square w-full max-w-[400px] rounded-xl shadow-lg"></canvas>
+        </div>
+        <button onclick="downloadMockup()" class="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300">⬇️ Download Banner Mockup (.PNG)</button>
+      </div>
+
+      <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-xl">
+        <h2 class="text-base font-extrabold text-white">✍️ Judul & Deskripsi Jualan Siap Salin</h2>
+        <p class="mb-4 text-xs text-slate-400">Disesuaikan otomatis dengan isi paket worksheet yang baru saja Anda buat.</p>
+
+        <div class="space-y-4">
+          <div>
+            <div class="mb-1 flex items-center justify-between">
+              <label class="text-xs font-bold text-amber-400">Judul Produk (Shopee / Lynk.id)</label>
+              <button onclick="copyEl('copy-title')" class="text-[11px] font-bold text-sky-400 hover:underline">Salin Judul</button>
+            </div>
+            <input id="copy-title" type="text" readonly class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-white" />
+          </div>
+
+          <div>
+            <div class="mb-1 flex items-center justify-between">
+              <label class="text-xs font-bold text-amber-400">Deskripsi Jualan Lengkap (Bahasa Indonesia)</label>
+              <button onclick="copyEl('copy-desc-id')" class="text-[11px] font-bold text-sky-400 hover:underline">Salin Deskripsi</button>
+            </div>
+            <textarea id="copy-desc-id" rows="9" readonly class="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-xs leading-relaxed text-slate-200"></textarea>
+          </div>
+
+          <div>
+            <div class="mb-1 flex items-center justify-between">
+              <label class="text-xs font-bold text-emerald-400">Etsy / Global Listing (English)</label>
+              <button onclick="copyEl('copy-desc-en')" class="text-[11px] font-bold text-sky-400 hover:underline">Copy English</button>
+            </div>
+            <textarea id="copy-desc-en" rows="5" readonly class="w-full rounded-xl border border-slate-700 bg-slate-800 p-3 text-xs leading-relaxed text-slate-200"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="print-mount"></div>
+
+<script>
+/**
+ * =======================================================================
+ * KONFIGURASI EDUSHEET STUDIO (GANTI NOMOR WHATSAPP ADMIN DI SINI)
+ * =======================================================================
+ */
+const APP_CONFIG = {
+  APP_NAME: "EduSheet Studio",
+  REQUIRE_LICENSE_KEY: true,
+  WHATSAPP_ADMIN: "https://wa.me/6282311748629", // <-- GANTI DENGAN NOMOR WA ANDA
+  VALID_KEYS: [
+    "EDU-ADMIN-2026",
+    "EDU-4829-AXPL", "EDU-7391-KMQR", "EDU-5028-ZVNT", "EDU-9146-BWDY", "EDU-3682-HJKS",
+    "EDU-6417-CPFX", "EDU-8294-TRLM", "EDU-1953-NQWB", "EDU-4702-GYZD", "EDU-6835-VKPA",
+    "EDU-2594-MNLX", "EDU-7140-SRWT", "EDU-9368-DFGH", "EDU-5821-JPKZ", "EDU-3047-QRYC",
+    "EDU-8472-WBMN", "EDU-1639-XZLP", "EDU-4951-KVTD", "EDU-7206-HNJS", "EDU-6384-PQLR",
+    "EDU-2917-CZXW", "EDU-5463-BMTY", "EDU-8092-FGVK", "EDU-1748-DRNP", "EDU-3850-LJQX",
+    "EDU-6129-WTZM", "EDU-9471-KSHB", "EDU-4306-NVPY", "EDU-7682-XCRD", "EDU-2195-GMFL",
+    "EDU-5734-QZKW", "EDU-8901-PBJT", "EDU-1427-HYXN", "EDU-3698-MDVR", "EDU-6542-LCSG",
+    "EDU-9015-TWKB", "EDU-4183-FRPQ", "EDU-7529-NJZM", "EDU-2864-VXYH", "EDU-5317-BKLT",
+    "EDU-8640-GDWN", "EDU-1279-PMCS", "EDU-3952-ZQXR", "EDU-6704-HVJB", "EDU-9238-KTLP",
+    "EDU-4516-WNDM", "EDU-7893-SYGF", "EDU-2041-RXCK", "EDU-5168-JPVZ", "EDU-8375-QMBN"
+  ]
+};
+
+(function initLicense() {
+  document.getElementById("nav-brand").textContent = APP_CONFIG.APP_NAME;
+  document.getElementById("gate-brand").textContent = APP_CONFIG.APP_NAME;
+  document.getElementById("gate-wa-link").href = APP_CONFIG.WHATSAPP_ADMIN;
+  if (APP_CONFIG.REQUIRE_LICENSE_KEY) {
+    const saved = localStorage.getItem("edusheet_license_ok");
+    if (!saved || !APP_CONFIG.VALID_KEYS.includes(saved)) {
+      const gate = document.getElementById("license-gate");
+      gate.classList.remove("hidden");
+      gate.classList.add("flex");
+    }
+  }
+})();
+
+function verifyLicense() {
+  const val = document.getElementById("license-input").value.trim().toUpperCase();
+  if (APP_CONFIG.VALID_KEYS.includes(val)) {
+    localStorage.setItem("edusheet_license_ok", val);
+    document.getElementById("license-gate").classList.add("hidden");
+    document.getElementById("license-gate").classList.remove("flex");
+  } else {
+    document.getElementById("license-error").classList.remove("hidden");
+  }
+}
+
+function svgEl(paths, outline = false, shadow = false) {
+  return `<svg viewBox="0 0 100 100" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">${paths(
+    (c) => (shadow ? "#1e293b" : outline ? "#ffffff" : c),
+    () => (shadow ? "none" : "#1e293b"),
+    () => (outline ? 3.2 : 2.5)
+  )}</svg>`;
+}
+
+const ITEMS_DB = {
+  hewan: [
+    { id: "kucing", idName: "KUCING", enName: "CAT", draw: (f, s, w) => `
+      <polygon points="22,38 28,14 44,30" fill="${f('#fb923c')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="78,38 72,14 56,30" fill="${f('#fb923c')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <ellipse cx="50" cy="56" rx="32" ry="28" fill="${f('#fdba74')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="38" cy="50" r="4" fill="${s()==='none'?f('#000'):'#1e293b'}"/>
+      <circle cx="62" cy="50" r="4" fill="${s()==='none'?f('#000'):'#1e293b'}"/>
+      <polygon points="46,58 54,58 50,63" fill="${f('#f43f5e')}" stroke="${s()}" stroke-width="1.5"/>
+      <path d="M42,67 Q50,73 58,67" fill="none" stroke="${s()}" stroke-width="${w()}" stroke-linecap="round"/>
+      <path d="M12,52 L28,55 M12,62 L28,60 M88,52 L72,55 M88,62 L72,60" stroke="${s()}" stroke-width="2" stroke-linecap="round"/>` },
+    { id: "singa", idName: "SINGA", enName: "LION", draw: (f, s, w) => `
+      <circle cx="50" cy="52" r="36" fill="${f('#d97706')}" stroke="${s()}" stroke-width="${w()}" stroke-dasharray="10,4"/>
+      <circle cx="28" cy="28" r="8" fill="${f('#fbbf24')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="72" cy="28" r="8" fill="${f('#fbbf24')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="52" r="24" fill="${f('#fde68a')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="41" cy="48" r="3.5" fill="#1e293b"/>
+      <circle cx="59" cy="48" r="3.5" fill="#1e293b"/>
+      <polygon points="45,56 55,56 50,62" fill="${f('#b45309')}" stroke="${s()}" stroke-width="1.5"/>
+      <path d="M43,66 Q50,71 57,66" fill="none" stroke="${s()}" stroke-width="${w()}" stroke-linecap="round"/>` },
+    { id: "gajah", idName: "GAJAH", enName: "ELEPHANT", draw: (f, s, w) => `
+      <ellipse cx="22" cy="50" rx="14" ry="22" fill="${f('#93c5fd')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="78" cy="50" rx="14" ry="22" fill="${f('#93c5fd')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="48" r="24" fill="${f('#bfdbfe')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M45,55 Q45,82 58,82 Q63,82 60,75" fill="none" stroke="${s()}" stroke-width="7" stroke-linecap="round"/>
+      <path d="M45,55 Q45,82 58,82 Q63,82 60,75" fill="none" stroke="${f('#bfdbfe')}" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="40" cy="44" r="3.5" fill="#1e293b"/>
+      <circle cx="60" cy="44" r="3.5" fill="#1e293b"/>` },
+    { id: "kelinci", idName: "KELINCI", enName: "RABBIT", draw: (f, s, w) => `
+      <ellipse cx="38" cy="28" rx="8" ry="20" fill="${f('#fce7f3')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="62" cy="28" rx="8" ry="20" fill="${f('#fce7f3')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="60" r="24" fill="${f('#fbcfe8')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="41" cy="55" r="3.5" fill="#1e293b"/>
+      <circle cx="59" cy="55" r="3.5" fill="#1e293b"/>
+      <ellipse cx="50" cy="63" rx="4" ry="3" fill="${f('#f43f5e')}"/>
+      <path d="M44,70 Q50,75 56,70" fill="none" stroke="${s()}" stroke-width="${w()}" stroke-linecap="round"/>` },
+    { id: "bebek", idName: "BEBEK", enName: "DUCK", draw: (f, s, w) => `
+      <ellipse cx="52" cy="64" rx="26" ry="20" fill="${f('#fde047')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="40" cy="36" r="16" fill="${f('#fef08a')}" stroke="${s()}" stroke-width="${w()}"/>
+      <polygon points="24,35 12,40 24,44" fill="${f('#f97316')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="36" cy="32" r="3" fill="#1e293b"/>
+      <path d="M48,58 Q62,55 68,66 Q55,72 48,58" fill="${f('#facc15')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "katak", idName: "KATAK", enName: "FROG", draw: (f, s, w) => `
+      <circle cx="33" cy="32" r="11" fill="${f('#86efac')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="67" cy="32" r="11" fill="${f('#86efac')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="50" cy="58" rx="30" ry="22" fill="${f('#4ade80')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="33" cy="32" r="4" fill="#1e293b"/>
+      <circle cx="67" cy="32" r="4" fill="#1e293b"/>
+      <path d="M34,60 Q50,74 66,60" fill="none" stroke="${s()}" stroke-width="${w()}" stroke-linecap="round"/>` }
+  ],
+  buah: [
+    { id: "apel", idName: "APEL", enName: "APPLE", draw: (f, s, w) => `
+      <path d="M50,28 C30,20 16,38 22,62 C27,80 42,86 50,82 C58,86 73,80 78,62 C84,38 70,20 50,28 Z" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M50,28 Q52,14 60,12" fill="none" stroke="${s()}" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="62" cy="20" rx="10" ry="5" transform="rotate(-20 62 20)" fill="${f('#22c55e')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "pisang", idName: "PISANG", enName: "BANANA", draw: (f, s, w) => `
+      <path d="M22,74 C48,86 80,62 78,24 C75,18 68,18 66,24 C63,48 42,64 20,64 C16,66 17,72 22,74 Z" fill="${f('#facc15')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <rect x="70" y="16" width="6" height="8" rx="2" fill="${f('#78350f')}" stroke="${s()}" stroke-width="1.5"/>` },
+    { id: "jeruk", idName: "JERUK", enName: "ORANGE", draw: (f, s, w) => `
+      <circle cx="50" cy="54" r="28" fill="${f('#fb923c')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="58" cy="22" rx="10" ry="5" transform="rotate(-15 58 22)" fill="${f('#22c55e')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="38" cy="45" r="2" fill="${s()==='none'?'none':'#c2410c'}"/>
+      <circle cx="44" cy="52" r="2" fill="${s()==='none'?'none':'#c2410c'}"/>` },
+    { id: "stroberi", idName: "STROBERI", enName: "STRAWBERRY", draw: (f, s, w) => `
+      <path d="M26,38 C24,62 40,86 50,86 C60,86 76,62 74,38 C72,26 28,26 26,38 Z" fill="${f('#f43f5e')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M30,30 L42,20 L50,30 L58,20 L70,30 L58,36 L42,36 Z" fill="${f('#22c55e')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="42" cy="50" r="2" fill="#fde047"/><circle cx="58" cy="50" r="2" fill="#fde047"/><circle cx="50" cy="66" r="2" fill="#fde047"/>` },
+    { id: "semangka", idName: "SEMANGKA", enName: "WATERMELON", draw: (f, s, w) => `
+      <path d="M16,44 A34,34 0 0,0 84,44 Z" fill="${f('#22c55e')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M22,44 A28,28 0 0,0 78,44 Z" fill="${f('#fb7185')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="38" cy="54" r="2.2" fill="#1e293b"/><circle cx="50" cy="60" r="2.2" fill="#1e293b"/><circle cx="62" cy="54" r="2.2" fill="#1e293b"/>` },
+    { id: "anggur", idName: "ANGGUR", enName: "GRAPES", draw: (f, s, w) => `
+      <path d="M50,14 L50,28" stroke="${s()}" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="38" cy="38" r="11" fill="${f('#a855f7')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="62" cy="38" r="11" fill="${f('#a855f7')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="40" r="11" fill="${f('#c084fc')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="43" cy="56" r="11" fill="${f('#a855f7')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="57" cy="56" r="11" fill="${f('#a855f7')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="72" r="11" fill="${f('#9333ea')}" stroke="${s()}" stroke-width="${w()}"/>` }
+  ],
+  kendaraan: [
+    { id: "mobil", idName: "MOBIL", enName: "CAR", draw: (f, s, w) => `
+      <path d="M24,52 L34,32 L66,32 L76,52 L86,54 L86,70 L14,70 L14,54 Z" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="37,36 63,36 70,50 30,50" fill="${f('#bae6fd')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="30" cy="72" r="10" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="70" cy="72" r="10" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "roket", idName: "ROKET", enName: "ROCKET", draw: (f, s, w) => `
+      <path d="M50,12 C68,28 70,54 64,72 L36,72 C30,54 32,28 50,12 Z" fill="${f('#f8fafc')}" stroke="${s()}" stroke-width="${w()}"/>
+      <polygon points="34,54 18,74 36,70" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="66,54 82,74 64,70" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="50" cy="42" r="10" fill="${f('#38bdf8')}" stroke="${s()}" stroke-width="${w()}"/>
+      <polygon points="42,72 58,72 50,88" fill="${f('#f59e0b')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "kapal", idName: "KAPAL", enName: "SHIP", draw: (f, s, w) => `
+      <polygon points="50,16 50,56 76,56" fill="${f('#fbbf24')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="46,24 46,56 26,56" fill="${f('#f87171')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="14,58 86,58 74,78 26,78" fill="${f('#3b82f6')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>` },
+    { id: "pesawat", idName: "PESAWAT", enName: "PLANE", draw: (f, s, w) => `
+      <path d="M16,52 L36,46 L46,20 L58,20 L54,46 L82,48 L88,56 L54,58 L48,78 L38,78 L42,58 L20,58 Z" fill="${f('#38bdf8')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>` },
+    { id: "kereta", idName: "KERETA", enName: "TRAIN", draw: (f, s, w) => `
+      <rect x="20" y="34" width="60" height="34" rx="6" fill="${f('#22c55e')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="26" y="20" width="12" height="14" fill="${f('#f59e0b')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="46" y="40" width="24" height="14" rx="2" fill="${f('#e0f2fe')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="32" cy="72" r="9" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="68" cy="72" r="9" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "bus", idName: "BUS", enName: "BUS", draw: (f, s, w) => `
+      <rect x="14" y="28" width="72" height="40" rx="8" fill="${f('#facc15')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="22" y="36" width="16" height="14" rx="2" fill="${f('#bae6fd')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="42" y="36" width="16" height="14" rx="2" fill="${f('#bae6fd')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="62" y="36" width="16" height="14" rx="2" fill="${f('#bae6fd')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="30" cy="72" r="9" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="70" cy="72" r="9" fill="${f('#334155')}" stroke="${s()}" stroke-width="${w()}"/>` }
+  ],
+  laut: [
+    { id: "ikan", idName: "IKAN", enName: "FISH", draw: (f, s, w) => `
+      <polygon points="72,50 88,32 88,68" fill="${f('#fb923c')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <ellipse cx="44" cy="50" rx="28" ry="20" fill="${f('#fdba74')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="30" cy="44" r="3.5" fill="#1e293b"/>
+      <path d="M46,36 Q52,50 46,64" fill="none" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "paus", idName: "PAUS", enName: "WHALE", draw: (f, s, w) => `
+      <path d="M18,56 C18,34 46,28 66,42 L84,32 L78,52 L88,60 C72,74 18,76 18,56 Z" fill="${f('#38bdf8')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="32" cy="50" r="3.5" fill="#1e293b"/>
+      <path d="M45,26 Q40,14 34,18 M45,26 Q50,14 56,18" fill="none" stroke="${s()}" stroke-width="2.5" stroke-linecap="round"/>` },
+    { id: "gurita", idName: "GURITA", enName: "OCTOPUS", draw: (f, s, w) => `
+      <circle cx="50" cy="40" r="24" fill="${f('#c084fc')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M28,58 Q20,82 32,80 M42,62 Q40,84 48,80 M58,62 Q60,84 52,80 M72,58 Q80,82 68,80" fill="none" stroke="${s()}" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="42" cy="40" r="3.5" fill="#1e293b"/><circle cx="58" cy="40" r="3.5" fill="#1e293b"/>` },
+    { id: "kepiting", idName: "KEPITING", enName: "CRAB", draw: (f, s, w) => `
+      <ellipse cx="50" cy="60" rx="26" ry="18" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="24" cy="30" r="10" fill="${f('#f87171')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="76" cy="30" r="10" fill="${f('#f87171')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M28,48 L24,38 M72,48 L76,38" stroke="${s()}" stroke-width="3.5"/>
+      <circle cx="42" cy="54" r="3" fill="#1e293b"/><circle cx="58" cy="54" r="3" fill="#1e293b"/>` },
+    { id: "bintanglaut", idName: "BINTANG", enName: "STARFISH", draw: (f, s, w) => `
+      <polygon points="50,14 60,38 86,40 66,58 72,84 50,70 28,84 34,58 14,40 40,38" fill="${f('#fb7185')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="43" cy="48" r="3" fill="#1e293b"/><circle cx="57" cy="48" r="3" fill="#1e293b"/>` },
+    { id: "ubur", idName: "UBUR-UBUR", enName: "JELLYFISH", draw: (f, s, w) => `
+      <path d="M22,50 A28,28 0 0,1 78,50 Z" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M32,50 Q28,72 36,84 M50,50 Q46,72 52,86 M68,50 Q72,72 64,84" fill="none" stroke="${s()}" stroke-width="3.5" stroke-linecap="round"/>` }
+  ],
+  angkasa: [
+    { id: "planet", idName: "PLANET", enName: "PLANET", draw: (f, s, w) => `
+      <circle cx="50" cy="50" r="24" fill="${f('#fb923c')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="50" cy="50" rx="40" ry="11" transform="rotate(-22 50 50)" fill="none" stroke="${f('#fde047')}" stroke-width="6"/>
+      <ellipse cx="50" cy="50" rx="40" ry="11" transform="rotate(-22 50 50)" fill="none" stroke="${s()}" stroke-width="2"/>` },
+    { id: "matahari", idName: "MATAHARI", enName: "SUN", draw: (f, s, w) => `
+      <circle cx="50" cy="50" r="22" fill="${f('#fde047')}" stroke="${s()}" stroke-width="${w()}"/>
+      <path d="M50,12 L50,22 M50,78 L50,88 M12,50 L22,50 M78,50 L88,50 M22,22 L30,30 M70,70 L78,78 M78,22 L70,30 M30,70 L22,78" stroke="${s()}" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="43" cy="47" r="2.5" fill="#1e293b"/><circle cx="57" cy="47" r="2.5" fill="#1e293b"/>
+      <path d="M44,56 Q50,61 56,56" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>` },
+    { id: "bulan", idName: "BULAN", enName: "MOON", draw: (f, s, w) => `
+      <path d="M62,20 A30,30 0 1,0 62,80 A22,22 0 1,1 62,20 Z" fill="${f('#fef08a')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>` },
+    { id: "bintang", idName: "BINTANG", enName: "STAR", draw: (f, s, w) => `
+      <polygon points="50,14 60,38 86,40 66,58 72,84 50,70 28,84 34,58 14,40 40,38" fill="${f('#facc15')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>` },
+    { id: "ufo", idName: "UFO", enName: "UFO", draw: (f, s, w) => `
+      <path d="M32,48 A18,18 0 0,1 68,48 Z" fill="${f('#7dd3fc')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="50" cy="54" rx="36" ry="12" fill="${f('#94a3b8')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="32" cy="54" r="3" fill="#fde047"/><circle cx="50" cy="56" r="3" fill="#fde047"/><circle cx="68" cy="54" r="3" fill="#fde047"/>` },
+    { id: "awan", idName: "AWAN", enName: "CLOUD", draw: (f, s, w) => `
+      <path d="M28,70 L72,70 A14,14 0 0,0 74,44 A20,20 0 0,0 36,36 A16,16 0 0,0 28,70 Z" fill="${f('#e0f2fe')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>` }
+  ],
+  makanan: [
+    { id: "donat", idName: "DONAT", enName: "DONUT", draw: (f, s, w) => `
+      <circle cx="50" cy="50" r="32" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="50" r="11" fill="#ffffff" stroke="${s()}" stroke-width="${w()}"/>
+      <line x1="32" y1="36" x2="38" y2="32" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+      <line x1="65" y1="34" x2="70" y2="40" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>` },
+    { id: "eskrim", idName: "ES KRIM", enName: "ICE CREAM", draw: (f, s, w) => `
+      <polygon points="34,50 66,50 50,88" fill="${f('#fbbf24')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="50" cy="36" r="18" fill="${f('#fbcfe8')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="18" r="5" fill="${f('#ef4444')}" stroke="${s()}" stroke-width="1.5"/>` },
+    { id: "kue", idName: "KUE", enName: "CAKE", draw: (f, s, w) => `
+      <rect x="20" y="46" width="60" height="32" rx="4" fill="${f('#fda4af')}" stroke="${s()}" stroke-width="${w()}"/>
+      <rect x="46" y="24" width="8" height="22" fill="${f('#fde047')}" stroke="${s()}" stroke-width="${w()}"/>
+      <ellipse cx="50" cy="18" rx="4" ry="6" fill="${f('#f97316')}"/>` },
+    { id: "pizza", idName: "PIZZA", enName: "PIZZA", draw: (f, s, w) => `
+      <polygon points="20,24 80,24 50,84" fill="${f('#fde047')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <rect x="18" y="20" width="64" height="10" rx="4" fill="${f('#d97706')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="45" cy="44" r="5" fill="${f('#ef4444')}"/><circle cx="56" cy="54" r="5" fill="${f('#ef4444')}"/>` },
+    { id: "permen", idName: "PERMEN", enName: "CANDY", draw: (f, s, w) => `
+      <polygon points="14,34 30,50 14,66" fill="${f('#60a5fa')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <polygon points="86,34 70,50 86,66" fill="${f('#60a5fa')}" stroke="${s()}" stroke-width="${w()}" stroke-linejoin="round"/>
+      <circle cx="50" cy="50" r="20" fill="${f('#f43f5e')}" stroke="${s()}" stroke-width="${w()}"/>` },
+    { id: "bunga", idName: "BUNGA", enName: "FLOWER", draw: (f, s, w) => `
+      <circle cx="50" cy="24" r="14" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="74" cy="42" r="14" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="64" cy="70" r="14" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="36" cy="70" r="14" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="26" cy="42" r="14" fill="${f('#f472b6')}" stroke="${s()}" stroke-width="${w()}"/>
+      <circle cx="50" cy="50" r="13" fill="${f('#fde047')}" stroke="${s()}" stroke-width="${w()}"/>` }
+  ]
+};
+
+const THEMES = [
+  { id: "hewan", label: "🦁 Hewan", en: "Animals" },
+  { id: "buah", label: "🍎 Buah", en: "Fruits" },
+  { id: "kendaraan", label: "🚗 Kendaraan", en: "Vehicles" },
+  { id: "laut", label: "🐠 Laut", en: "Ocean" },
+  { id: "angkasa", label: "🚀 Angkasa", en: "Space" },
+  { id: "makanan", label: "🍩 Makanan", en: "Food" },
+  { id: "campuran", label: "🎨 Campuran", en: "Mixed" },
+  { id: "custom", label: "✏️ Bebas", en: "Custom" }
+];
+
+const PALETTES = [
+  { id: "ocean", name: "Biru Ceria", primary: "#0284c7", light: "#e0f2fe", accent: "#38bdf8" },
+  { id: "berry", name: "Pink Berry", primary: "#db2777", light: "#fce7f3", accent: "#f472b6" },
+  { id: "forest", name: "Hijau Segar", primary: "#16a34a", light: "#dcfce7", accent: "#4ade80" },
+  { id: "sunny", name: "Kuning Emas", primary: "#d97706", light: "#fef3c7", accent: "#fbbf24" },
+  { id: "purple", name: "Ungu Kreatif", primary: "#7c3aed", light: "#ede9fe", accent: "#a78bfa" },
+  { id: "orange", name: "Oranye Hangat", primary: "#ea580c", light: "#ffedd5", accent: "#fb923c" },
+  { id: "bw", name: "Hemat Tinta (B&W)", primary: "#1e293b", light: "#f8fafc", accent: "#64748b", isBW: true }
+];
+
+const ACTIVITIES = [
+  { id: "tracing_huruf", label: "Tracing Huruf (A–Z)", defaultCount: 2 },
+  { id: "tracing_angka", label: "Tracing Angka (1–20)", defaultCount: 2 },
+  { id: "pre_writing", label: "Garis Pra-Menulis", defaultCount: 2 },
+  { id: "berhitung", label: "Berhitung Visual", defaultCount: 2 },
+  { id: "penjumlahan", label: "Penjumlahan Bergambar", defaultCount: 2 },
+  { id: "pengurangan", label: "Pengurangan Bergambar", defaultCount: 2 },
+  { id: "mencocokkan", label: "Mencocokkan Bayangan", defaultCount: 2 },
+  { id: "pola", label: "Melengkapi Pola", defaultCount: 2 },
+  { id: "mewarnai", label: "Mewarnai + Contoh Warna", defaultCount: 2 },
+  { id: "labirin", label: "Labirin (Maze Generator)", defaultCount: 1 },
+  { id: "cari_kata", label: "Cari Kata (Word Search)", defaultCount: 1 }
+];
+
+const state = {
+  age: "5-6",
+  theme: "hewan",
+  lang: "id",
+  palette: PALETTES[0],
+  counts: Object.fromEntries(ACTIVITIES.map(a => [a.id, a.defaultCount])),
+  pages: [],
+  currentIndex: 0
+};
+
+const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+
+function getThemeItems() {
+  if (state.theme === "campuran" || state.theme === "custom") {
+    return Object.values(ITEMS_DB).flat();
+  }
+  return ITEMS_DB[state.theme] || ITEMS_DB.hewan;
+}
+
+function getThemeLabel() {
+  if (state.theme === "custom") {
+    const custom = document.getElementById("cfg-custom-theme").value.trim();
+    return custom || "Tematik Pintar";
+  }
+  const t = THEMES.find(x => x.id === state.theme);
+  return state.lang === "en" ? t.en : t.label.replace(/^[^\s]+\s/, "");
+}
+
+function biText(idStr, enStr) {
+  if (state.lang === "id") return idStr;
+  if (state.lang === "en") return enStr;
+  return `${idStr} / <span style="opacity:.75;font-weight:500">${enStr}</span>`;
+}
+
+function itemLabel(item) {
+  if (state.lang === "id") return item.idName;
+  if (state.lang === "en") return item.enName;
+  return `${item.idName} (${item.enName})`;
+}
+
+function initUI() {
+  const tGrid = document.getElementById("theme-grid");
+  tGrid.innerHTML = THEMES.map(t => `
+    <button type="button" onclick="setTheme('${t.id}')" data-theme="${t.id}"
+      class="theme-btn rounded-xl border ${t.id === state.theme ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-700 bg-slate-800 text-slate-300'} px-1.5 py-2 text-[11px] font-bold truncate transition">
+      ${t.label}
+    </button>
+  `).join("");
+
+  const aList = document.getElementById("activities-list");
+  aList.innerHTML = ACTIVITIES.map(a => `
+    <div class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-800/50 px-3 py-2">
+      <span class="text-xs font-semibold text-slate-200">${a.label}</span>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="adjCount('${a.id}', -1)" class="flex h-6 w-6 items-center justify-center rounded-md bg-slate-700 text-xs font-bold text-white hover:bg-slate-600">-</button>
+        <span id="cnt-${a.id}" class="w-6 text-center text-xs font-extrabold text-amber-400">${state.counts[a.id]}</span>
+        <button type="button" onclick="adjCount('${a.id}', 1)" class="flex h-6 w-6 items-center justify-center rounded-md bg-slate-700 text-xs font-bold text-white hover:bg-slate-600">+</button>
+      </div>
+    </div>
+  `).join("");
+
+  const pList = document.getElementById("palette-list");
+  pList.innerHTML = PALETTES.map(p => `
+    <button type="button" onclick="setPalette('${p.id}')" data-pal="${p.id}" title="${p.name}"
+      class="pal-btn flex items-center gap-1.5 rounded-lg border ${p.id === state.palette.id ? 'border-amber-400 bg-slate-800' : 'border-slate-700 bg-slate-800/40'} px-2.5 py-1.5 text-[11px] font-semibold text-slate-200">
+      <span class="h-3.5 w-3.5 rounded-full border border-white/20" style="background:${p.primary}"></span>
+      ${p.name}
+    </button>
+  `).join("");
+
+  updateTotalBadge();
+  generateWorkbook();
+  window.addEventListener("resize", rescalePreview);
+}
+
+function setAge(age) {
+  state.age = age;
+  document.querySelectorAll(".age-btn").forEach(b => {
+    const active = b.dataset.age === age;
+    b.className = `age-btn rounded-xl border py-2 text-xs font-bold transition ${active ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-700 bg-slate-800 text-slate-300'}`;
+  });
+}
+
+function setTheme(id) {
+  state.theme = id;
+  document.querySelectorAll(".theme-btn").forEach(b => {
+    const active = b.dataset.theme === id;
+    b.className = `theme-btn rounded-xl border px-1.5 py-2 text-[11px] font-bold truncate transition ${active ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-700 bg-slate-800 text-slate-300'}`;
+  });
+  document.getElementById("custom-theme-wrap").classList.toggle("hidden", id !== "custom");
+}
+
+function setLang(lang) {
+  state.lang = lang;
+  document.querySelectorAll(".lang-btn").forEach(b => {
+    const active = b.dataset.lang === lang;
+    b.className = `lang-btn rounded-xl border py-2 text-xs font-bold ${active ? 'border-amber-400 bg-amber-400/15 text-amber-300' : 'border-slate-700 bg-slate-800 text-slate-300'}`;
+  });
+}
+
+function setPalette(id) {
+  state.palette = PALETTES.find(p => p.id === id);
+  document.querySelectorAll(".pal-btn").forEach(b => {
+    const active = b.dataset.pal === id;
+    b.className = `pal-btn flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 ${active ? 'border-amber-400 bg-slate-800' : 'border-slate-700 bg-slate-800/40'}`;
+  });
+}
+
+function getTotalActivityPages() {
+  return Object.values(state.counts).reduce((a, b) => a + b, 0);
+}
+
+function adjCount(id, delta) {
+  const curTotal = getTotalActivityPages();
+  const next = state.counts[id] + delta;
+  if (next < 0 || curTotal + delta > 100) return;
+  state.counts[id] = next;
+  document.getElementById(`cnt-${id}`).textContent = next;
+  updateTotalBadge();
+}
+
+function presetPages(target) {
+  const per = Math.floor(target / ACTIVITIES.length);
+  let rem = target % ACTIVITIES.length;
+  ACTIVITIES.forEach(a => {
+    const val = per + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem--;
+    state.counts[a.id] = val;
+    document.getElementById(`cnt-${a.id}`).textContent = val;
+  });
+  updateTotalBadge();
+}
+
+function updateTotalBadge() {
+  const total = getTotalActivityPages();
+  document.getElementById("total-pages-badge").textContent = `${total} Halaman Aktivitas`;
+}
+
+function buildMaze(size) {
+  const grid = Array.from({ length: size }, () =>
+    Array.from({ length: size }, () => ({ t: true, r: true, b: true, l: true, v: false }))
+  );
+  const stack = [[0, 0]];
+  grid[0][0].v = true;
+  const dirs = [[-1, 0, "t", "b"], [0, 1, "r", "l"], [1, 0, "b", "t"], [0, -1, "l", "r"]];
+
+  while (stack.length) {
+    const [r, c] = stack[stack.length - 1];
+    const neighbors = shuffle(dirs).filter(([dr, dc]) => {
+      const nr = r + dr, nc = c + dc;
+      return nr >= 0 && nr < size && nc >= 0 && nc < size && !grid[nr][nc].v;
+    });
+    if (!neighbors.length) { stack.pop(); continue; }
+    const [dr, dc, w1, w2] = neighbors[0];
+    const nr = r + dr, nc = c + dc;
+    grid[r][c][w1] = false;
+    grid[nr][nc][w2] = false;
+    grid[nr][nc].v = true;
+    stack.push([nr, nc]);
+  }
+
+  const q = [[[0, 0]]];
+  const seen = new Set(["0,0"]);
+  let sol = [];
+  while (q.length) {
+    const path = q.shift();
+    const [r, c] = path[path.length - 1];
+    if (r === size - 1 && c === size - 1) { sol = path; break; }
+    for (const [dr, dc, w1] of dirs) {
+      if (!grid[r][c][w1]) {
+        const nr = r + dr, nc = c + dc, key = `${nr},${nc}`;
+        if (!seen.has(key)) { seen.add(key); q.push([...path, [nr, nc]]); }
+      }
+    }
+  }
+  return { grid, size, sol };
+}
+
+function renderMazeSVG(maze, showSolution = false) {
+  const cell = 30;
+  const pad = 10;
+  const dim = maze.size * cell + pad * 2;
+  let lines = "";
+  for (let r = 0; r < maze.size; r++) {
+    for (let c = 0; c < maze.size; c++) {
+      const x = pad + c * cell, y = pad + r * cell, g = maze.grid[r][c];
+      if (g.t && !(r === 0 && c === 0)) lines += `<line x1="${x}" y1="${y}" x2="${x + cell}" y2="${y}" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>`;
+      if (g.r) lines += `<line x1="${x + cell}" y1="${y}" x2="${x + cell}" y2="${y + cell}" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>`;
+      if (g.b && !(r === maze.size - 1 && c === maze.size - 1)) lines += `<line x1="${x}" y1="${y + cell}" x2="${x + cell}" y2="${y + cell}" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>`;
+      if (g.l) lines += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + cell}" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>`;
+    }
+  }
+  let solPath = "";
+  if (showSolution && maze.sol.length) {
+    const pts = maze.sol.map(([r, c]) => `${pad + c * cell + cell / 2},${pad + r * cell + cell / 2}`).join(" ");
+    solPath = `<polyline points="${pts}" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return `<svg viewBox="0 0 ${dim} ${dim}" class="w-full h-full">${solPath}${lines}</svg>`;
+}
+
+function buildWordSearch(words, size) {
+  const grid = Array.from({ length: size }, () => Array(size).fill(""));
+  const placed = [];
+  const dirs = state.age === "7-8" ? [[0, 1], [1, 0], [1, 1]] : [[0, 1], [1, 0]];
+
+  for (const w of words) {
+    const clean = w.replace(/[^A-Z]/gi, "").toUpperCase();
+    if (clean.length > size || clean.length < 2) continue;
+    let ok = false;
+    for (let t = 0; t < 40 && !ok; t++) {
+      const [dr, dc] = pick(dirs);
+      const r0 = rand(0, size - 1), c0 = rand(0, size - 1);
+      const rEnd = r0 + dr * (clean.length - 1), cEnd = c0 + dc * (clean.length - 1);
+      if (rEnd < 0 || rEnd >= size || cEnd < 0 || cEnd >= size) continue;
+      let can = true;
+      for (let i = 0; i < clean.length; i++) {
+        const ch = grid[r0 + dr * i][c0 + dc * i];
+        if (ch !== "" && ch !== clean[i]) { can = false; break; }
+      }
+      if (can) {
+        const coords = [];
+        for (let i = 0; i < clean.length; i++) {
+          const rr = r0 + dr * i, cc = c0 + dc * i;
+          grid[rr][cc] = clean[i];
+          coords.push(`${rr},${cc}`);
+        }
+        placed.push({ word: clean, coords });
+        ok = true;
+      }
+    }
+  }
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++)
+      if (!grid[r][c]) grid[r][c] = letters[rand(0, 25)];
+
+  return { grid, size, placed };
+}
+
+function wrapActivityPage({ pageNum, title, instr, iconItem, bodyHtml }) {
+  const pal = state.palette;
+  const isBW = !!pal.isBW;
+  const motif = document.getElementById("cfg-motif").value;
+  const motifCls = motif === "dots" ? "motif-dots" : motif === "grid" ? "motif-grid" : motif === "stripes" ? "motif-stripes" : "";
+  const showName = document.getElementById("opt-namebox").checked;
+  const brand = document.getElementById("cfg-brand").value.trim() || "EduSheet Studio";
+
+  return `
+    <div class="a4-page ${motifCls}" style="padding: 36px 40px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <div style="background:${isBW ? '#1e293b' : pal.primary}; color:#fff; padding:8px 20px; border-radius:99px; font-family:var(--font-display); font-size:20px; font-weight:700;">
+          ${title}
+        </div>
+        ${showName ? `
+        <div style="border:2px dashed ${isBW ? '#64748b' : pal.primary}; background:#fff; border-radius:12px; padding:6px 14px; font-size:12px; font-weight:700; color:#475569; min-width:210px;">
+          ${biText("Nama", "Name")}: ___________________
+        </div>` : ''}
+      </div>
+
+      <div style="display:flex; align-items:center; gap:14px; background:${isBW ? '#f8fafc' : pal.light}; border:2px solid ${isBW ? '#94a3b8' : pal.accent}; border-radius:16px; padding:12px 18px; margin-bottom:22px;">
+        <div style="width:46px; height:46px; flex-shrink:0;">${svgEl(iconItem.draw, isBW, false)}</div>
+        <div style="font-size:15px; font-weight:700; color:#1e293b;">${instr}</div>
+      </div>
+
+      <div style="flex:1; display:flex; flex-direction:column; justify-content:space-between;">
+        ${bodyHtml}
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:18px; padding-top:10px; border-top:1.5px solid #e2e8f0; font-size:12px; color:#64748b; font-weight:600;">
+        <span>© ${brand}</span>
+        <span style="background:${isBW ? '#e2e8f0' : pal.light}; color:${isBW ? '#1e293b' : pal.primary}; padding:3px 12px; border-radius:99px; font-weight:800;">${pageNum}</span>
+        <span>${getThemeLabel()} • ${state.age} ${state.lang === 'en' ? 'Yrs' : 'Thn'}</span>
+      </div>
+    </div>
+  `;
+}
+
+function generateActivityData(actType, seqIndex) {
+  const items = getThemeItems();
+  const pal = state.palette;
+  const isBW = !!pal.isBW;
+  const maxNum = state.age === "3-4" ? 5 : state.age === "5-6" ? 10 : 18;
+
+  if (actType === "tracing_huruf") {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const startIdx = (seqIndex * 4) % 24;
+    const chosen = alphabet.slice(startIdx, startIdx + 4);
+    const wordItem = pick(items);
+    const word = state.lang === "en" ? wordItem.enName : wordItem.idName;
+    const rows = chosen.map(ch => `
+      <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:16px; padding:14px 24px;">
+        <div style="font-family:var(--font-display); font-size:56px; font-weight:700; color:${isBW?'#1e293b':pal.primary}; width:75px;">${ch}${ch.toLowerCase()}</div>
+        <div class="trace-box" style="font-size:54px; letter-spacing:18px;">${ch}${ch.toLowerCase()} ${ch}${ch.toLowerCase()} ${ch}${ch.toLowerCase()}</div>
+      </div>
+    `).join("");
+    const wordRow = `
+      <div style="display:flex; align-items:center; gap:20px; border:2px dashed ${isBW?'#64748b':pal.accent}; background:#fff; border-radius:16px; padding:14px 24px;">
+        <div style="width:68px; height:68px; flex-shrink:0;">${svgEl(wordItem.draw, isBW, false)}</div>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#64748b; margin-bottom:2px;">${biText("Tebalkan kata ini:", "Trace this word:")}</div>
+          <div class="trace-box" style="font-size:48px; letter-spacing:10px;">${word}</div>
+        </div>
+      </div>`;
+    return {
+      title: biText("Yuk Menulis Huruf!", "Let's Trace Letters!"),
+      instr: biText("Tebalkan garis putus-putus huruf di bawah ini dengan rapi.", "Trace the dotted letters neatly below."),
+      iconItem: wordItem,
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:18px;">${rows}${wordRow}</div>`,
+      answerHtml: `<div style="font-size:12px; color:#475569;">Latihan mandiri huruf: <b>${chosen.join(", ")}</b> & kata <b>${word}</b>.</div>`
+    };
+  }
+
+  if (actType === "tracing_angka") {
+    const startNum = state.age === "3-4" ? 1 : (seqIndex % 2 === 0 ? 1 : 6);
+    const nums = [startNum, startNum + 1, startNum + 2, startNum + 3, startNum + 4];
+    const icon = pick(items);
+    const rows = nums.map(n => {
+      const dots = Array.from({ length: Math.min(n, 10) }, () => `<span style="display:inline-block;width:14px;height:14px;border-radius:99px;background:${isBW?'#334155':pal.primary};margin:2px;"></span>`).join("");
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:16px; padding:12px 22px;">
+          <div style="display:flex; align-items:center; gap:14px; width:210px;">
+            <span style="font-family:var(--font-display); font-size:52px; font-weight:700; color:${isBW?'#1e293b':pal.primary}; min-width:58px;">${n}</span>
+            <div style="display:flex; flex-wrap:wrap; max-width:120px;">${dots}</div>
+          </div>
+          <div class="trace-box" style="font-size:52px; letter-spacing:22px;">${n} ${n} ${n} ${n}</div>
+        </div>`;
+    }).join("");
+    return {
+      title: biText("Yuk Menulis Angka!", "Let's Trace Numbers!"),
+      instr: biText("Hitung titiknya lalu tebalkan angkanya.", "Count the dots and trace the numbers."),
+      iconItem: icon,
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:16px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:12px; color:#475569;">Menulis angka: <b>${nums.join(", ")}</b>.</div>`
+    };
+  }
+
+  if (actType === "pre_writing") {
+    const pairs = shuffle(items).slice(0, 4);
+    const paths = [
+      "M 10,35 L 390,35",
+      "M 10,35 Q 60,5 110,35 T 210,35 T 310,35 T 390,35",
+      "M 10,55 L 60,15 L 110,55 L 160,15 L 210,55 L 260,15 L 310,55 L 360,15 L 390,35",
+      "M 10,35 C 50,0 70,70 110,35 C 150,0 170,70 210,35 C 250,0 270,70 310,35 C 350,0 370,70 390,35"
+    ];
+    const rows = pairs.map((it, idx) => `
+      <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:18px 22px;">
+        <div style="width:74px; height:74px; flex-shrink:0;">${svgEl(it.draw, isBW, false)}</div>
+        <svg viewBox="0 0 400 70" style="width:430px; height:70px;">
+          <path d="${paths[idx % paths.length]}" fill="none" stroke="${isBW?'#64748b':pal.primary}" stroke-width="5" stroke-dasharray="10,10" stroke-linecap="round"/>
+        </svg>
+        <div style="width:66px; height:66px; border-radius:99px; background:${isBW?'#f1f5f9':pal.light}; display:flex; align-items:center; justify-content:center; font-size:28px;">⭐</div>
+      </div>`).join("");
+    return {
+      title: biText("Latihan Garis Rapi", "Pre-Writing Lines"),
+      instr: biText("Tarik garis mengikuti jalur putus-putus hingga ke bintang!", "Trace along the dotted paths to reach the star!"),
+      iconItem: pairs[0],
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:24px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:12px; color:#475569;">Latihan motorik halus menebalkan garis.</div>`
+    };
+  }
+
+  if (actType === "berhitung") {
+    const chosen = shuffle(items).slice(0, 4);
+    const ans = [];
+    const rows = chosen.map((it, idx) => {
+      const cnt = rand(1, Math.min(maxNum, 10));
+      ans.push(`${idx + 1}) ${cnt}`);
+      const icons = Array.from({ length: cnt }, () => `<div style="width:52px; height:52px;">${svgEl(it.draw, isBW, false)}</div>`).join("");
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:16px 22px; min-height:140px;">
+          <div style="display:flex; flex-wrap:wrap; gap:10px; max-width:500px; align-items:center;">${icons}</div>
+          <div style="width:86px; height:86px; border:3px solid ${isBW?'#1e293b':pal.primary}; border-radius:18px; background:${isBW?'#fff':pal.light}; flex-shrink:0;"></div>
+        </div>`;
+    }).join("");
+    return {
+      title: biText("Yuk Berhitung!", "Let's Count!"),
+      instr: biText("Hitung jumlah gambarnya, lalu tulis angkanya di dalam kotak.", "Count the objects and write the number in the box."),
+      iconItem: chosen[0],
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:18px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:12px; font-weight:700;">${ans.join(" &nbsp;|&nbsp; ")}</div>`
+    };
+  }
+
+  if (actType === "penjumlahan") {
+    const chosen = shuffle(items).slice(0, 4);
+    const ans = [];
+    const rows = chosen.map((it, idx) => {
+      const a = rand(1, state.age === "3-4" ? 3 : state.age === "5-6" ? 5 : 9);
+      const b = rand(1, state.age === "3-4" ? 3 : state.age === "5-6" ? 5 : 9);
+      ans.push(`${idx + 1}) ${a}+${b}=${a + b}`);
+      const useNumsOnly = state.age === "7-8" && idx >= 2;
+      if (useNumsOnly) {
+        return `
+          <div style="display:flex; align-items:center; justify-content:center; gap:24px; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:22px; font-family:var(--font-display); font-size:44px; font-weight:700;">
+            <span>${a}</span><span style="color:${pal.primary};">+</span><span>${b}</span><span>=</span>
+            <div style="width:84px; height:76px; border:3px solid ${isBW?'#1e293b':pal.primary}; border-radius:16px; background:${pal.light};"></div>
+          </div>`;
+      }
+      const gA = Array.from({ length: a }, () => `<div style="width:38px;height:38px;">${svgEl(it.draw, isBW, false)}</div>`).join("");
+      const gB = Array.from({ length: b }, () => `<div style="width:38px;height:38px;">${svgEl(it.draw, isBW, false)}</div>`).join("");
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:16px 20px;">
+          <div style="display:flex; flex-wrap:wrap; gap:5px; max-width:210px; justify-content:center;">${gA}</div>
+          <span style="font-family:var(--font-display); font-size:38px; font-weight:700; color:${pal.primary};">+</span>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; max-width:210px; justify-content:center;">${gB}</div>
+          <span style="font-family:var(--font-display); font-size:38px; font-weight:700;">=</span>
+          <div style="width:76px; height:76px; border:3px solid ${isBW?'#1e293b':pal.primary}; border-radius:16px; background:${pal.light}; flex-shrink:0;"></div>
+        </div>`;
+    }).join("");
+    return {
+      title: biText("Ayo Menjumlah!", "Fun Addition!"),
+      instr: biText("Gabungkan dan hitung semua gambar, lalu tulis hasilnya di kotak.", "Add the objects together and write the total in the box."),
+      iconItem: chosen[0],
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:18px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:12px; font-weight:700;">${ans.join(" &nbsp;|&nbsp; ")}</div>`
+    };
+  }
+
+  if (actType === "pengurangan") {
+    const chosen = shuffle(items).slice(0, 4);
+    const ans = [];
+    const rows = chosen.map((it, idx) => {
+      const total = rand(3, state.age === "3-4" ? 5 : state.age === "5-6" ? 8 : 12);
+      const sub = rand(1, total - 1);
+      const rem = total - sub;
+      ans.push(`${idx + 1}) ${total}-${sub}=${rem}`);
+      const icons = Array.from({ length: total }, (_, i) => {
+        const crossed = i >= rem;
+        return `
+          <div style="position:relative; width:40px; height:40px; opacity:${crossed ? '0.45' : '1'};">
+            ${svgEl(it.draw, isBW, false)}
+            ${crossed ? `<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#ef4444; font-size:38px; font-weight:900; line-height:1;">✕</div>` : ''}
+          </div>`;
+      }).join("");
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:16px 20px;">
+          <div style="display:flex; flex-direction:column; gap:6px; max-width:520px;">
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">${icons}</div>
+            <div style="font-size:16px; font-weight:800; color:#475569;">${total} − ${sub} = ?</div>
+          </div>
+          <div style="width:78px; height:78px; border:3px solid ${isBW?'#1e293b':pal.primary}; border-radius:16px; background:${pal.light}; flex-shrink:0;"></div>
+        </div>`;
+    }).join("");
+    return {
+      title: biText("Ayo Mengurang!", "Fun Subtraction!"),
+      instr: biText("Hitung gambar yang TIDAK dicoret (✕), lalu tulis sisanya di kotak.", "Count the items that are NOT crossed out, then write the answer."),
+      iconItem: chosen[0],
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:18px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:12px; font-weight:700;">${ans.join(" &nbsp;|&nbsp; ")}</div>`
+    };
+  }
+
+  if (actType === "mencocokkan") {
+    const left = shuffle(items).slice(0, 4);
+    const right = shuffle(left);
+    const letters = ["A", "B", "C", "D"];
+    const ans = left.map((it, idx) => `${idx + 1}→${letters[right.findIndex(r => r.id === it.id)]}`);
+    const body = `
+      <div style="display:flex; justify-content:space-between; align-items:stretch; flex:1; padding:10px 20px;">
+        <div style="display:flex; flex-direction:column; justify-content:space-around;">
+          ${left.map((it, i) => `
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div style="width:110px; height:110px; border:2px solid #e2e8f0; background:#fff; border-radius:20px; padding:14px; display:flex; flex-direction:column; align-items:center;">
+                <div style="width:72px; height:72px;">${svgEl(it.draw, isBW, false)}</div>
+                <span style="font-size:11px; font-weight:800; margin-top:2px;">${i + 1}. ${itemLabel(it)}</span>
+              </div>
+              <div style="width:16px; height:16px; border-radius:99px; background:${pal.primary};"></div>
+            </div>
+          `).join("")}
+        </div>
+        <div style="display:flex; flex-direction:column; justify-content:space-around;">
+          ${right.map((it, i) => `
+            <div style="display:flex; align-items:center; gap:14px;">
+              <div style="width:16px; height:16px; border-radius:99px; background:${pal.primary};"></div>
+              <div style="width:110px; height:110px; border:2px dashed #94a3b8; background:#fff; border-radius:20px; padding:14px; display:flex; flex-direction:column; align-items:center;">
+                <div style="width:72px; height:72px;">${svgEl(it.draw, false, true)}</div>
+                <span style="font-size:12px; font-weight:800; color:#475569; margin-top:2px;">${letters[i]}</span>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>`;
+    return {
+      title: biText("Cocokkan Bayangan!", "Shadow Matching!"),
+      instr: biText("Tarik garis dari gambar berwarna ke bayangannya yang tepat.", "Draw a line from each picture to its matching shadow."),
+      iconItem: left[0],
+      bodyHtml: body,
+      answerHtml: `<div style="font-size:12px; font-weight:700;">${ans.join(" &nbsp;|&nbsp; ")}</div>`
+    };
+  }
+
+  if (actType === "pola") {
+    const ans = [];
+    const rows = Array.from({ length: 4 }, (_, rIdx) => {
+      const pair = shuffle(items).slice(0, 2);
+      const A = pair[0], B = pair[1];
+      const pattern = state.age === "7-8" ? [A, A, B, A, A] : [A, B, A, B, A];
+      const expected = B;
+      ans.push(`${rIdx + 1}) ${itemLabel(expected)}`);
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; background:#fff; border-radius:18px; padding:18px 20px;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            ${pattern.map(it => `<div style="width:74px; height:74px; border:1.5px solid #e2e8f0; border-radius:14px; padding:8px;">${svgEl(it.draw, isBW, false)}</div>`).join("")}
+            <div style="width:78px; height:78px; border:3px dashed ${pal.primary}; border-radius:14px; background:${pal.light}; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:34px; font-weight:700; color:${pal.primary};">?</div>
+          </div>
+        </div>`;
+    }).join("");
+    return {
+      title: biText("Lanjutkan Polanya!", "Complete the Pattern!"),
+      instr: biText("Perhatikan urutan gambar lalu gambar atau tulis benda selanjutnya di kotak '?'.", "Look at the pattern and draw or write what comes next!"),
+      iconItem: pick(items),
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:20px;">${rows}</div>`,
+      answerHtml: `<div style="font-size:11px; font-weight:700;">${ans.join("<br>")}</div>`
+    };
+  }
+
+  if (actType === "mewarnai") {
+    const it = items[seqIndex % items.length];
+    const lbl = state.lang === "en" ? it.enName : it.idName;
+    const body = `
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:space-between; border:3px solid #cbd5e1; border-radius:24px; background:#fff; padding:28px; position:relative;">
+        <div style="width:410px; height:410px; margin-top:20px;">
+          ${svgEl(it.draw, true, false)}
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:13px; font-weight:700; color:#64748b; margin-bottom:4px;">${biText("Tebalkan namanya:", "Trace the word:")}</div>
+          <div class="trace-box" style="font-size:58px; letter-spacing:12px;">${lbl}</div>
+        </div>
+        <div style="position:absolute; right:22px; bottom:22px; border:2px solid #e2e8f0; border-radius:16px; padding:10px; text-align:center; background:#f8fafc;">
+          <div style="width:60px; height:60px; margin:0 auto;">${svgEl(it.draw, false, false)}</div>
+          <div style="font-size:10px; font-weight:700; color:#64748b; margin-top:4px;">${biText("Contoh Warna", "Color Guide")}</div>
+        </div>
+      </div>`;
+    return {
+      title: biText("Yuk Mewarnai!", "Coloring Time!"),
+      instr: biText("Warnai gambar dengan rapi sesuai kreativitasmu, lalu tebalkan katanya.", "Color the picture neatly and trace the word below."),
+      iconItem: it,
+      bodyHtml: body,
+      answerHtml: `<div style="font-size:12px; color:#475569;">Halaman mewarnai kreatif: <b>${lbl}</b>.</div>`
+    };
+  }
+
+  if (actType === "labirin") {
+    const size = state.age === "3-4" ? 6 : state.age === "5-6" ? 9 : 12;
+    const maze = buildMaze(size);
+    const startItem = pick(items);
+    const body = `
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; border:2px solid #e2e8f0; border-radius:22px; background:#fff; padding:20px;">
+        <div style="display:flex; width:100%; justify-content:space-between; align-items:center; padding:0 36px 8px;">
+          <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:800; color:#16a34a;">
+            <div style="width:42px; height:42px;">${svgEl(startItem.draw, isBW, false)}</div>
+            <span>${biText("MULAI DI SINI", "START HERE")} ↓</span>
+          </div>
+        </div>
+        <div style="width:520px; height:520px;">${renderMazeSVG(maze, false)}</div>
+        <div style="display:flex; width:100%; justify-content:flex-end; align-items:center; padding:8px 36px 0;">
+          <div style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:800; color:#dc2626;">
+            <span>↑ ${biText("SELESAI", "FINISH")}</span>
+            <span style="font-size:34px;">🏁</span>
+          </div>
+        </div>
+      </div>`;
+    return {
+      title: biText("Petualangan Labirin!", "Maze Adventure!"),
+      instr: biText("Bantu teman kita menemukan jalan keluar menuju garis finis!", "Help our friend find the way to the finish flag!"),
+      iconItem: startItem,
+      bodyHtml: body,
+      answerHtml: `<div style="width:120px; height:120px; margin:0 auto;">${renderMazeSVG(maze, true)}</div>`
+    };
+  }
+
+  if (actType === "cari_kata") {
+    const size = state.age === "3-4" ? 7 : state.age === "5-6" ? 8 : 10;
+    const pool = shuffle(items).slice(0, 5);
+    const words = pool.map(it => state.lang === "en" ? it.enName : it.idName);
+    const ws = buildWordSearch(words, size);
+    const cellPx = Math.floor(480 / size);
+    const solSet = new Set(ws.placed.flatMap(p => p.coords));
+
+    const gridHtml = ws.grid.map((row) =>
+      `<div style="display:flex;">${row.map((ch) =>
+        `<div style="width:${cellPx}px; height:${cellPx}px; border:1.5px solid #cbd5e1; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-size:${Math.floor(cellPx*0.48)}px; font-weight:700; color:#1e293b; background:#fff;">${ch}</div>`
+      ).join("")}</div>`
+    ).join("");
+
+    const ansGridHtml = ws.grid.map((row, r) =>
+      `<div style="display:flex;">${row.map((ch, c) => {
+        const hit = solSet.has(`${r},${c}`);
+        return `<div style="width:13px; height:13px; font-size:9px; display:flex; align-items:center; justify-content:center; font-weight:700; background:${hit ? '#fde047' : '#fff'}; color:#1e293b; border:0.5px solid #e2e8f0;">${ch}</div>`;
+      }).join("")}</div>`
+    ).join("");
+
+    const body = `
+      <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:space-between; border:2px solid #e2e8f0; border-radius:22px; background:#fff; padding:24px;">
+        <div style="border:3px solid ${pal.primary}; border-radius:12px; overflow:hidden;">${gridHtml}</div>
+        <div style="width:100%; margin-top:16px;">
+          <div style="font-size:14px; font-weight:800; color:#475569; margin-bottom:10px; text-align:center;">${biText("Temukan kata-kata ini:", "Find these words:")}</div>
+          <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px;">
+            ${ws.placed.map(p => `<span style="border:2px solid ${pal.accent}; background:${pal.light}; color:#1e293b; padding:6px 16px; border-radius:99px; font-family:var(--font-display); font-size:16px; font-weight:700;">${p.word}</span>`).join("")}
+          </div>
+        </div>
+      </div>`;
+    return {
+      title: biText("Teka-Teki Cari Kata", "Word Search Puzzle"),
+      instr: biText("Lingkari kata-kata tersembunyi di dalam kotak huruf.", "Find and circle the hidden words in the letter grid."),
+      iconItem: pool[0],
+      bodyHtml: body,
+      answerHtml: `<div style="display:inline-block; border:1px solid #94a3b8;">${ansGridHtml}</div>`
+    };
+  }
+}
+
+function buildCoverPage(totalActivityPages) {
+  const pal = state.palette;
+  const isBW = !!pal.isBW;
+  const title = document.getElementById("cfg-title").value.trim() || "Buku Aktivitas Pintar";
+  const brand = document.getElementById("cfg-brand").value.trim() || "EduSheet Studio";
+  const items = shuffle(getThemeItems()).slice(0, 4);
+
+  return `
+    <div class="a4-page" style="background:${isBW ? '#ffffff' : pal.light}; padding:44px; justify-content:space-between; border:14px solid ${isBW ? '#1e293b' : pal.primary};">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="background:${isBW ? '#1e293b' : pal.primary}; color:#fff; padding:8px 20px; border-radius:99px; font-weight:800; font-size:15px;">
+          ${biText("USIA", "AGE")} ${state.age} ${biText("TAHUN", "YEARS")}
+        </span>
+        <span style="background:#fff; border:2px solid ${isBW ? '#1e293b' : pal.primary}; color:#1e293b; padding:8px 18px; border-radius:99px; font-weight:800; font-size:14px;">
+          ${totalActivityPages}+ ${biText("HALAMAN SERU", "FUN PAGES")}
+        </span>
+      </div>
+
+      <div style="text-align:center; background:#fff; border-radius:36px; padding:48px 36px; border:4px solid ${isBW ? '#1e293b' : pal.accent}; box-shadow:0 16px 35px rgba(0,0,0,0.06);">
+        <div style="font-size:16px; font-weight:800; text-transform:uppercase; letter-spacing:3px; color:${isBW ? '#475569' : pal.primary}; margin-bottom:14px;">
+          ${biText("TEMA", "THEME")}: ${getThemeLabel()}
+        </div>
+        <h1 style="font-family:var(--font-display); font-size:62px; line-height:1.08; font-weight:700; color:#0f172a; margin:0;">
+          ${title}
+        </h1>
+        <p style="font-size:18px; color:#475569; font-weight:600; margin-top:16px;">
+          ${biText("Menulis • Berhitung • Logika • Mewarnai • Labirin", "Tracing • Counting • Logic • Coloring • Maze")}
+        </p>
+
+        <div style="display:flex; justify-content:center; gap:26px; margin-top:42px;">
+          ${items.map(it => `
+            <div style="width:118px; height:118px; background:${isBW ? '#f8fafc' : pal.light}; border:3px solid ${isBW ? '#94a3b8' : pal.accent}; border-radius:26px; padding:16px;">
+              ${svgEl(it.draw, isBW, false)}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+        <div style="background:#fff; border:2.5px dashed #64748b; border-radius:18px; padding:16px 26px; min-width:340px;">
+          <div style="font-size:12px; font-weight:800; color:#64748b; text-transform:uppercase;">${biText("Buku Ini Milik:", "This Book Belongs To:")}</div>
+          <div style="height:30px; border-bottom:2px solid #cbd5e1; margin-top:8px;"></div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:12px; color:#64748b; font-weight:700;">${biText("Diterbitkan oleh", "Published by")}</div>
+          <div style="font-family:var(--font-display); font-size:22px; font-weight:700; color:${isBW ? '#1e293b' : pal.primary};">${brand}</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildTOCPage(activityEntries) {
+  const pal = state.palette;
+  const isBW = !!pal.isBW;
+  const groups = [];
+  activityEntries.forEach(entry => {
+    const last = groups[groups.length - 1];
+    if (last && last.rawTitle === entry.rawTitle) {
+      last.end = entry.pageNum;
+    } else {
+      groups.push({ rawTitle: entry.rawTitle, start: entry.pageNum, end: entry.pageNum });
+    }
+  });
+
+  return `
+    <div class="a4-page" style="padding:48px; justify-content:space-between;">
+      <div>
+        <div style="background:${isBW ? '#1e293b' : pal.primary}; color:#fff; display:inline-block; padding:10px 26px; border-radius:99px; font-family:var(--font-display); font-size:26px; font-weight:700; margin-bottom:28px;">
+          📑 ${biText("Daftar Isi", "Table of Contents")}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          ${groups.map((g, i) => `
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px dashed #cbd5e1; padding:10px 6px;">
+              <span style="font-size:16px; font-weight:700; color:#1e293b;">${i + 1}. ${g.rawTitle}</span>
+              <span style="background:${pal.light}; color:${isBW ? '#1e293b' : pal.primary}; padding:4px 14px; border-radius:99px; font-weight:800; font-size:14px;">
+                ${g.start === g.end ? `${biText("Hal", "Pg")} ${g.start}` : `${biText("Hal", "Pg")} ${g.start}–${g.end}`}
+              </span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div style="text-align:center; font-size:13px; color:#64748b; font-weight:600; border-top:1.5px solid #e2e8f0; padding-top:14px;">
+        ${document.getElementById("cfg-brand").value.trim() || "EduSheet Studio"} • ${biText("Selamat Belajar!", "Happy Learning!")}
+      </div>
+    </div>
+  `;
+}
+
+function buildAnswerPages(activityEntries) {
+  const pal = state.palette;
+  const isBW = !!pal.isBW;
+  const perPage = 6;
+  const pages = [];
+  for (let i = 0; i < activityEntries.length; i += perPage) {
+    const chunk = activityEntries.slice(i, i + perPage);
+    const cards = chunk.map(e => `
+      <div style="border:2px solid #e2e8f0; border-radius:16px; padding:14px; background:#fff; display:flex; flex-direction:column; justify-content:space-between; min-height:240px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #f1f5f9; padding-bottom:6px; margin-bottom:8px;">
+          <span style="font-weight:800; font-size:13px; color:${isBW ? '#1e293b' : pal.primary};">${biText("Halaman", "Page")} ${e.pageNum}</span>
+          <span style="font-size:11px; font-weight:700; color:#64748b;">${e.rawTitle}</span>
+        </div>
+        <div style="flex:1; display:flex; align-items:center; justify-content:center; text-align:center;">
+          ${e.answerHtml}
+        </div>
+      </div>
+    `).join("");
+
+    pages.push({
+      type: "answer",
+      label: `Kunci Jawaban (${i + 1})`,
+      html: `
+        <div class="a4-page" style="padding:40px; justify-content:space-between;">
+          <div>
+            <div style="background:${isBW ? '#1e293b' : pal.primary}; color:#fff; display:inline-block; padding:8px 24px; border-radius:99px; font-family:var(--font-display); font-size:22px; font-weight:700; margin-bottom:22px;">
+              ✅ ${biText("Kunci Jawaban", "Answer Key")}
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">${cards}</div>
+          </div>
+          <div style="text-align:center; font-size:12px; color:#64748b; font-weight:600; border-top:1.5px solid #e2e8f0; padding-top:10px;">
+            ${document.getElementById("cfg-brand").value.trim() || "EduSheet Studio"} • ${biText("Panduan Orang Tua / Guru", "Parent & Teacher Guide")}
+          </div>
+        </div>`
+    });
+  }
+  return pages;
+}
+
+function generateWorkbook() {
+  const pages = [];
+  const activityEntries = [];
+  let pageNum = 1;
+
+  ACTIVITIES.forEach(act => {
+    const qty = state.counts[act.id] || 0;
+    for (let i = 0; i < qty; i++) {
+      const data = generateActivityData(act.id, i);
+      const html = wrapActivityPage({
+        pageNum,
+        title: data.title,
+        instr: data.instr,
+        iconItem: data.iconItem,
+        bodyHtml: data.bodyHtml
+      });
+      const entry = {
+        type: "activity",
+        actId: act.id,
+        seqIndex: i,
+        pageNum,
+        rawTitle: act.label.split("(")[0].trim(),
+        label: `Hal ${pageNum}: ${act.label.split(" ")[0]}`,
+        html,
+        answerHtml: data.answerHtml
+      };
+      activityEntries.push(entry);
+      pageNum++;
+    }
+  });
+
+  if (document.getElementById("opt-cover").checked) {
+    pages.push({ type: "cover", label: "📘 Cover", html: buildCoverPage(activityEntries.length) });
+  }
+  if (document.getElementById("opt-toc").checked && activityEntries.length > 0) {
+    pages.push({ type: "toc", label: "📑 Daftar Isi", html: buildTOCPage(activityEntries) });
+  }
+  pages.push(...activityEntries);
+
+  if (document.getElementById("opt-answers").checked && activityEntries.length > 0) {
+    pages.push(...buildAnswerPages(activityEntries));
+  }
+
+  state.pages = pages;
+  state.currentIndex = 0;
+  renderPreview();
+  renderPills();
+  updateListingCopy(activityEntries.length);
+  setTimeout(renderMockupBanner, 250);
+}
+
+function regenerateCurrentPage() {
+  const cur = state.pages[state.currentIndex];
+  if (!cur || cur.type !== "activity") return;
+  const data = generateActivityData(cur.actId, cur.seqIndex + rand(1, 20));
+  cur.html = wrapActivityPage({
+    pageNum: cur.pageNum,
+    title: data.title,
+    instr: data.instr,
+    iconItem: data.iconItem,
+    bodyHtml: data.bodyHtml
+  });
+  cur.answerHtml = data.answerHtml;
+  renderPreview();
+}
+
+function renderPreview() {
+  const slot = document.getElementById("active-page-slot");
+  if (!state.pages.length) {
+    slot.innerHTML = `<div class="p-12 text-center text-slate-400">Belum ada halaman. Tambah minimal 1 aktivitas.</div>`;
+    return;
+  }
+  slot.innerHTML = state.pages[state.currentIndex].html;
+  document.getElementById("page-indicator").textContent = `Halaman ${state.currentIndex + 1} / ${state.pages.length}`;
+  rescalePreview();
+  highlightActivePill();
+}
+
+function rescalePreview() {
+  const stage = document.getElementById("preview-stage");
+  const wrap = document.getElementById("scale-wrapper");
+  if (!stage || !wrap) return;
+  const avail = stage.clientWidth - 36;
+  const scale = Math.min(1, avail / 794);
+  wrap.style.transform = `scale(${scale})`;
+  wrap.style.height = `${Math.ceil(1123 * scale)}px`;
+}
+
+function renderPills() {
+  const box = document.getElementById("page-pills");
+  box.innerHTML = state.pages.map((p, idx) => `
+    <button onclick="goToPage(${idx})" data-pill="${idx}" class="pill-btn shrink-0 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-700">
+      ${p.label}
+    </button>
+  `).join("");
+  highlightActivePill();
+}
+
+function highlightActivePill() {
+  document.querySelectorAll(".pill-btn").forEach(b => {
+    const active = Number(b.dataset.pill) === state.currentIndex;
+    b.className = `pill-btn shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${active ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'}`;
+  });
+}
+
+function goToPage(idx) { state.currentIndex = idx; renderPreview(); }
+function prevPage() { if (state.currentIndex > 0) { state.currentIndex--; renderPreview(); } }
+function nextPage() { if (state.currentIndex < state.pages.length - 1) { state.currentIndex++; renderPreview(); } }
+
+function printInstantPDF() {
+  if (!state.pages.length) return;
+  const mount = document.getElementById("print-mount");
+  mount.innerHTML = state.pages.map(p => p.html).join("");
+  setTimeout(() => { window.print(); }, 150);
+}
+
+async function renderPageToCanvas(htmlStr, scale = 1.6) {
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed; left:-9999px; top:0; width:794px; height:1123px; background:#fff;";
+  host.innerHTML = htmlStr;
+  document.body.appendChild(host);
+  const canvas = await html2canvas(host.firstElementChild, { scale, useCORS: true, backgroundColor: "#ffffff" });
+  document.body.removeChild(host);
+  return canvas;
+}
+
+function toggleExportModal(show, title = "", pct = 0) {
+  const m = document.getElementById("export-modal");
+  if (show) { m.classList.remove("hidden"); m.classList.add("flex"); }
+  else { m.classList.add("hidden"); m.classList.remove("flex"); }
+  document.getElementById("export-title").textContent = title;
+  document.getElementById("export-bar").style.width = `${pct}%`;
+  document.getElementById("export-pct").textContent = `${pct}%`;
+}
+
+async function exportDirectPDF() {
+  if (!window.jspdf || !window.html2canvas) {
+    alert("Library PDF belum termuat (cek koneksi internet) atau gunakan tombol 'Cetak / PDF Instan' yang bekerja 100% offline.");
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  const total = state.pages.length;
+
+  toggleExportModal(true, "Membuat File PDF A4...", 0);
+  try {
+    for (let i = 0; i < total; i++) {
+      const pct = Math.round(((i + 1) / total) * 100);
+      toggleExportModal(true, `Merender Halaman ${i + 1} / ${total}`, pct);
+      const canvas = await renderPageToCanvas(state.pages[i].html, 1.5);
+      const imgData = canvas.toDataURL("image/jpeg", 0.9);
+      if (i > 0) pdf.addPage();
+      pdf.addImage(imgData, "JPEG", 0, 0, 210, 297);
+    }
+    const slug = (document.getElementById("cfg-title").value.trim() || "worksheet-anak").toLowerCase().replace(/\s+/g, "-");
+    pdf.save(`${slug}-${total}hal.pdf`);
+  } finally {
+    toggleExportModal(false);
+  }
+}
+
+async function exportImagesZip() {
+  if (!window.JSZip || !window.html2canvas) {
+    alert("Membutuhkan koneksi internet untuk memuat library ZIP.");
+    return;
+  }
+  const zip = new JSZip();
+  const samplePages = state.pages.slice(0, Math.min(10, state.pages.length));
+  toggleExportModal(true, "Menyiapkan Foto Produk (.ZIP)...", 0);
+
+  try {
+    await renderMockupBanner();
+    const mockupBlob = await new Promise(res => document.getElementById("mockup-canvas").toBlob(res, "image/png"));
+    zip.file("00-THUMBNAIL-PROMO-1080x1080.png", mockupBlob);
+
+    for (let i = 0; i < samplePages.length; i++) {
+      const pct = Math.round(((i + 1) / samplePages.length) * 100);
+      toggleExportModal(true, `Merender Foto Sampel ${i + 1} / ${samplePages.length}`, pct);
+      const canvas = await renderPageToCanvas(samplePages[i].html, 1.4);
+      const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
+      zip.file(`sampel-halaman-${String(i + 1).padStart(2, "0")}.png`, blob);
+    }
+    const content = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(content);
+    a.download = "foto-produk-worksheet.zip";
+    a.click();
+  } finally {
+    toggleExportModal(false);
+  }
+}
+
+async function renderMockupBanner() {
+  const canvas = document.getElementById("mockup-canvas");
+  if (!canvas || !state.pages.length) return;
+  const ctx = canvas.getContext("2d");
+  const pal = state.palette;
+
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
+  grad.addColorStop(0, "#0f172a");
+  grad.addColorStop(1, pal.isBW ? "#334155" : pal.primary);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  const title = document.getElementById("cfg-title").value.trim() || "Buku Aktivitas Anak";
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 46px 'Plus Jakarta Sans', sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(title.toUpperCase(), 540, 110);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
+  ctx.fillText(`${state.pages.length} Halaman PDF Siap Cetak • Usia ${state.age} Tahun • Tema ${getThemeLabel()}`, 540, 162);
+
+  const indices = [0, Math.min(2, state.pages.length - 1), Math.min(4, state.pages.length - 1)];
+  const specs = [
+    { pageIdx: indices[1], pos: { x: 90, y: 290, w: 360, h: 508, rot: -0.07 } },
+    { pageIdx: indices[2], pos: { x: 630, y: 290, w: 360, h: 508, rot: 0.07 } },
+    { pageIdx: indices[0], pos: { x: 330, y: 245, w: 420, h: 594, rot: 0 } }
+  ];
+
+  if (window.html2canvas) {
+    for (const s of specs) {
+      const pCanvas = await renderPageToCanvas(state.pages[s.pageIdx].html, 0.7);
+      ctx.save();
+      ctx.translate(s.pos.x + s.pos.w / 2, s.pos.y + s.pos.h / 2);
+      ctx.rotate(s.pos.rot);
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 14;
+      ctx.drawImage(pCanvas, -s.pos.w / 2, -s.pos.h / 2, s.pos.w, s.pos.h);
+      ctx.restore();
+    }
+  }
+
+  ctx.fillStyle = "#facc15";
+  ctx.beginPath();
+  ctx.roundRect(190, 920, 700, 86, 43);
+  ctx.fill();
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "800 32px 'Plus Jakarta Sans', sans-serif";
+  ctx.fillText("FILE PDF A4 + KUNCI JAWABAN • BISA CETAK BERULANG", 540, 974);
+}
+
+function downloadMockup() {
+  const c = document.getElementById("mockup-canvas");
+  const a = document.createElement("a");
+  a.download = "thumbnail-produk-worksheet.png";
+  a.href = c.toDataURL("image/png");
+  a.click();
+}
+
+function updateListingCopy(actCount) {
+  const title = document.getElementById("cfg-title").value.trim() || "Buku Aktivitas Anak";
+  const theme = getThemeLabel();
+  const brand = document.getElementById("cfg-brand").value.trim() || "EduSheet Studio";
+  const langLabel = state.lang === "id" ? "Bahasa Indonesia" : state.lang === "en" ? "Bahasa Inggris" : "2 Bahasa (Indonesia & Inggris)";
+
+  document.getElementById("copy-title").value = `[PDF SIAP CETAK] ${title} - ${actCount}+ Halaman Aktivitas Anak Usia ${state.age} Tahun Tema ${theme}`;
+
+  document.getElementById("copy-desc-id").value =
+`🎨 ${title.toUpperCase()} — TEMA ${theme.toUpperCase()} (${langLabel})
+Bantu si kecil belajar sambil bermain tanpa kecanduan gadget!
+
+📦 APA YANG DIDAPAT?
+✅ File PDF kualitas tinggi ukuran A4 siap cetak (bisa print berkali-kali!)
+✅ Total ${state.pages.length} halaman lengkap (Cover + Daftar Isi + ${actCount} Aktivitas + Kunci Jawaban)
+✅ Cocok untuk anak usia ${state.age} tahun (PAUD / TK / SD Awal)
+✅ Aktivitas lengkap: Menulis huruf & angka, garis pra-menulis, berhitung, penjumlahan, pengurangan, mencocokkan bayangan, pola, mewarnai, labirin & cari kata!
+
+📌 CARA ORDER:
+1. Checkout produk ini
+2. File PDF langsung dikirim instan (tanpa ongkir fisik)
+3. Print di rumah atau fotokopian, langsung siap dipakai belajar!
+
+Diterbitkan resmi oleh ${brand}.`;
+
+  document.getElementById("copy-desc-en").value =
+`Printable Kids Activity Book (${state.pages.length} Pages PDF) — ${theme} Theme for Ages ${state.age}!
+Includes Cover, Table of Contents, Tracing Letters & Numbers, Pre-Writing Lines, Counting, Addition, Subtraction, Shadow Matching, Patterns, Coloring Pages, Mazes, Word Search, and Full Answer Keys!
+Instant Digital Download A4 Printable PDF.`;
+}
+
+function switchTab(tab) {
+  ["studio", "seller"].forEach(t => {
+    document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+    const btn = document.getElementById(`tab-${t}`);
+    btn.className = `tab-btn rounded-lg px-3 py-1.5 text-xs transition ${t === tab ? 'bg-amber-400 font-bold text-slate-950' : 'font-semibold text-slate-300 hover:text-white'}`;
+  });
+  if (tab === "seller") renderMockupBanner();
+}
+
+function copyEl(id) {
+  const el = document.getElementById(id);
+  el.select();
+  navigator.clipboard.writeText(el.value);
+  alert("Berhasil disalin ke clipboard!");
+}
+
+initUI();
+</script>
+</body>
+</html>
